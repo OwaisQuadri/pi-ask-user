@@ -36,13 +36,14 @@ pi install git:<this repository URL without https://>
 
 ## Autonomous policy guidance
 
-Use `/autonomous on`, `/autonomous off`, or `/autonomous status` in the owning terminal session. Tab completes the subcommands.
+Use `/autonomous on`, `/autonomous resume`, `/autonomous off`, or `/autonomous status` in the owning terminal session. Tab completes the subcommands.
 
 Start with `/autonomous on`. The agent runs a scope interview, one human question at a time, then prepares required credentials and permissions. Automatic replies are off during preparation.
+After approval ends, use `/autonomous resume` to continue the same work. The agent skips the interview, rebuilds the scope from the conversation, and starts from the last approved task ID, scope, protected actions, principle sources, credential names, and decisions in this session. It also works while preparation from `/autonomous on` is active. It sets a new expiry and requests approval at once. It asks a question only when an essential fact is missing. You still choose **Approve and start**. A session start, switch, fork, or tree change clears the remembered scope.
 The final sheet shows the task, settled decisions, access checks, credential names, limits, principle sources, and expiry. Choose **Approve and start**, **Edit scope**, or **Cancel**. No raw-data editor is required. Cancel is the default.
 
 The `autonomous_mode` tool accepts `action: "prepare"`, `"on"`, `"off"`, `"status"`, or `"task_complete"`.
-Use `prepare` for the interview and access checks, then `on` with the settled scope. At least one nonsecret human answer must be collected during preparation before the approval sheet can open. Proposals never grant authority.
+Use `prepare` for the interview and access checks, then `on` with the settled scope. At least one nonsecret human answer must be collected during preparation before the approval sheet can open; `/autonomous resume` waives this requirement. Proposals never grant authority.
 An agent cannot revoke active approval with `off`, `prepare`, or `on`. To replace the scope, the user first runs `/autonomous off`, then starts preparation again. Cancellation during preparation leaves autonomy off.
 
 Identify foreseeable approvals, recovery choices, budgets, and stop conditions during preparation. Make reversible decisions within the approved scope, keep the evidence and reversal steps, and report them afterwards.
