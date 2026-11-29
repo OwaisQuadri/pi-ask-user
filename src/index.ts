@@ -1135,6 +1135,7 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 	let isRpcOwner = false;
 	let owningSessionId: string | undefined;
 	let approval: AutonomousApproval | undefined;
+	let lastApprovedScope: AutonomousScope | undefined;
 	let approvalRevision = 0;
 	let isPreparing = false;
 	let preparationAnswers = 0;
@@ -1183,13 +1184,14 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		invalidatePresentations();
 		expireApproval();
+		lastApprovedScope = undefined;
 		activeContext = ctx.mode === "tui" ? ctx : undefined;
 		owningSessionId = activeContext?.sessionManager.getSessionId();
 		isRpcOwner = ctx.mode === "tui";
 	});
-	pi.on("session_before_switch", () => { invalidatePresentations(); expireApproval(); });
-	pi.on("session_before_fork", () => { invalidatePresentations(); expireApproval(); });
-	pi.on("session_before_tree", () => { invalidatePresentations(); expireApproval(); });
+	pi.on("session_before_switch", () => { invalidatePresentations(); expireApproval(); lastApprovedScope = undefined; });
+	pi.on("session_before_fork", () => { invalidatePresentations(); expireApproval(); lastApprovedScope = undefined; });
+	pi.on("session_before_tree", () => { invalidatePresentations(); expireApproval(); lastApprovedScope = undefined; });
 	pi.on("session_shutdown", () => {
 		invalidatePresentations();
 		expireApproval();
@@ -1325,13 +1327,24 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 			: current ? `Autonomous · Running${deferredQuestions.length ? ` · ${deferredQuestions.length} deferred` : ""} · /autonomous off · ${current.scope.replace(/\s+/g, " ")}` : undefined));
 	}
 
-	function beginPreparation(ctx: ExtensionContext) {
+	function beginPreparation(ctx: ExtensionContext, isResuming = false) {
 		if (!isOwningSession(ctx)) return modeResult(ctx, "Prepare autonomy in the owning interactive session.");
 		if (currentApproval(ctx)) return modeResult(ctx, "Approval remains active. Only the user can revoke it with /autonomous off before preparing a replacement scope.");
 		if (isPreparing) return modeResult(ctx, "Preparation is already active. Keep the interview answers and completed access checks. Continue with the next unresolved requirement; do not restart the interview.");
 		expireApproval();
 		isPreparing = true;
 		refreshStatus(ctx);
+		if (isResuming) {
+			preparationAnswers = 1;
+			return modeResult(ctx, [
+				"Autonomous resume preparation only. No autonomous approval is active.",
+				"Next actor: agent. Skip the grill interview. Rebuild the scope from the conversation context you already have. Set a fresh finite expiresAt in the future; do not reuse the earlier expiry. Then call autonomous_mode on right away. Ask the user a question only when an essential fact is missing from the context.",
+				"Recheck required credentials and permissions with cred_list metadata before the call. The user must choose Approve and start.",
+				lastApprovedScope
+					? `Last approved scope, as the starting point:\nTask ID: ${lastApprovedScope.taskId}\nScope: ${lastApprovedScope.scope}\nProtected actions: ${lastApprovedScope.protectedActions.map((item) => `${item.action} · ${item.target} · ${item.bounds}`).join("; ") || "none"}\nPrinciple sources: ${lastApprovedScope.principleSources.join(", ")}`
+					: "No earlier approved scope is remembered in this session.",
+			].join("\n"));
+		}
 		return modeResult(ctx, [
 			"Autonomous preparation only. No autonomous approval is active.",
 			"Next actor: agent. Start a grill session with the user. Ask one question at a time with ask_user_question. Settle the outcome, acceptance checks, exclusions, limits, and completion condition. Investigate available facts yourself.",
@@ -1418,6 +1431,7 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 					...reviewed, sessionId, approvalId: randomUUID(), approvedAt: new Date().toISOString(),
 					provenance: "interactive-user", expiresOn: "task_complete",
 				};
+				lastApprovedScope = reviewed;
 				approvalRevision++;
 				isPreparing = false;
 				const scheduleExpiry = () => {
@@ -1441,6 +1455,7 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 		getArgumentCompletions(argumentText) {
 			return [
 				{ value: "on", label: "on", description: "Grill scope, prepare access, then approve and start" },
+				{ value: "resume", label: "resume", description: "Rebuild the last scope from context, then approve and start" },
 				{ value: "off", label: "off", description: "Revoke approval, including at task completion" },
 				{ value: "status", label: "status", description: "Show this session's approval and expiry" },
 			].filter((item) => item.value.startsWith(argumentText));
@@ -1448,14 +1463,14 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 		async handler(args, ctx) {
 			const action = args.trim();
 			if (action === "off" && isOwningSession(ctx)) expireApproval();
-			if (action === "on" && isOwningSession(ctx)) {
-				const preparation = beginPreparation(ctx);
+			if ((action === "on" || action === "resume") && isOwningSession(ctx)) {
+				const preparation = beginPreparation(ctx, action === "resume");
 				pi.sendMessage({ customType: "autonomous-preparation", content: preparation.content[0].text, display: true }, { triggerTurn: true });
 				return;
 			}
-			const result = action === "on" ? modeResult(ctx, "Prepare autonomy in the owning interactive session.")
+			const result = action === "on" || action === "resume" ? modeResult(ctx, "Prepare autonomy in the owning interactive session.")
 				: action === "off" || action === "status" ? modeResult(ctx)
-				: modeResult(ctx, "Usage: /autonomous on|off|status");
+				: modeResult(ctx, "Usage: /autonomous on|resume|off|status");
 			ctx.ui.notify(result.content[0].text, "info");
 		},
 	});

@@ -1106,11 +1106,30 @@ test("autonomous command approval refuses expired scopes and unreadable sources 
 	} finally { await picker.dispose(); }
 });
 
+test("/autonomous resume skips the grill and offers the remembered scope with a fresh expiry", async () => {
+	const picker = await loadPicker("tui");
+	try {
+		const command = picker.commands.get("autonomous");
+		await approveMode(picker);
+		await command.handler("off", picker.ctx);
+		await command.handler("resume", picker.ctx);
+		const message = picker.sentMessages.at(-1).message.content;
+		assert.match(message, /Skip the grill interview/);
+		assert.match(message, /fresh finite expiresAt/);
+		assert.match(message, /Task ID: picker-task\nScope: Update the picker/);
+		const count = picker.selections.length;
+		const pending = picker.tools.get("autonomous_mode").execute("resume", { action: "on", scope: autonomousScope() }, undefined, undefined, picker.ctx);
+		await waitForComponent(() => picker.selections.length > count ? true : undefined);
+		picker.resolveSelection("Approve and start");
+		assert.equal((await pending).details.isActive, true);
+	} finally { await picker.dispose(); }
+});
+
 test("autonomous commands complete subcommands and child instances cannot enable mode", async () => {
 	const picker = await loadPicker("rpc");
 	try {
 		const command = picker.commands.get("autonomous");
-		assert.deepEqual(command.getArgumentCompletions("").map((item: any) => item.value), ["on", "off", "status"]);
+		assert.deepEqual(command.getArgumentCompletions("").map((item: any) => item.value), ["on", "resume", "off", "status"]);
 		assert.deepEqual(command.getArgumentCompletions("st").map((item: any) => item.value), ["status"]);
 		const result = await picker.tools.get("autonomous_mode").execute("child", { action: "on", scope: autonomousScope() }, undefined, undefined, picker.ctx);
 		assert.equal(result.details.isActive, false);
