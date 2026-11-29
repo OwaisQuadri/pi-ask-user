@@ -1117,6 +1117,7 @@ test("/autonomous resume skips the grill and offers the remembered scope", async
 		assert.match(message, /Skip the grill interview/);
 		assert.match(message, /fresh finite expiresAt/);
 		assert.match(message, /Task ID: picker-task\nScope: Update the picker/);
+		assert.match(message, /Protected actions: none\nPrinciple sources: .*ask-user-question\.ts\nCredentials: none\nDecisions: Update the picker only/);
 		const count = picker.selections.length;
 		const pending = picker.tools.get("autonomous_mode").execute("resume", { action: "on", scope: autonomousScope() }, undefined, undefined, picker.ctx);
 		await waitForComponent(() => picker.selections.length > count ? true : undefined);
