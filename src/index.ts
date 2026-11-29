@@ -1330,18 +1330,20 @@ export default function askUserQuestion(pi: ExtensionAPI) {
 	function beginPreparation(ctx: ExtensionContext, isResuming = false) {
 		if (!isOwningSession(ctx)) return modeResult(ctx, "Prepare autonomy in the owning interactive session.");
 		if (currentApproval(ctx)) return modeResult(ctx, "Approval remains active. Only the user can revoke it with /autonomous off before preparing a replacement scope.");
-		if (isPreparing) return modeResult(ctx, "Preparation is already active. Keep the interview answers and completed access checks. Continue with the next unresolved requirement; do not restart the interview.");
-		expireApproval();
-		isPreparing = true;
-		refreshStatus(ctx);
+		if (isPreparing && !isResuming) return modeResult(ctx, "Preparation is already active. Keep the interview answers and completed access checks. Continue with the next unresolved requirement; do not restart the interview.");
+		if (!isPreparing) {
+			expireApproval();
+			isPreparing = true;
+			refreshStatus(ctx);
+		}
 		if (isResuming) {
-			preparationAnswers = 1;
+			preparationAnswers = Math.max(preparationAnswers, 1);
 			return modeResult(ctx, [
 				"Autonomous resume preparation only. No autonomous approval is active.",
 				"Next actor: agent. Skip the grill interview. Rebuild the scope from the conversation context you already have. Set a fresh finite expiresAt in the future; do not reuse the earlier expiry. Then call autonomous_mode on right away. Ask the user a question only when an essential fact is missing from the context.",
 				"Recheck required credentials and permissions with cred_list metadata before the call. The user must choose Approve and start.",
 				lastApprovedScope
-					? `Last approved scope, as the starting point:\nTask ID: ${lastApprovedScope.taskId}\nScope: ${lastApprovedScope.scope}\nProtected actions: ${lastApprovedScope.protectedActions.map((item) => `${item.action} · ${item.target} · ${item.bounds}`).join("; ") || "none"}\nPrinciple sources: ${lastApprovedScope.principleSources.join(", ")}`
+					? `Last approved scope, as the starting point:\nTask ID: ${lastApprovedScope.taskId}\nScope: ${lastApprovedScope.scope}\nProtected actions: ${lastApprovedScope.protectedActions.map((item) => `${item.action} · ${item.target} · ${item.bounds}`).join("; ") || "none"}\nPrinciple sources: ${lastApprovedScope.principleSources.join(", ")}\nCredentials: ${lastApprovedScope.preparation.credentials.join(", ") || "none"}\nDecisions: ${lastApprovedScope.preparation.decisions.join("; ")}`
 					: "No earlier approved scope is remembered in this session.",
 			].join("\n"));
 		}

@@ -1106,7 +1106,7 @@ test("autonomous command approval refuses expired scopes and unreadable sources 
 	} finally { await picker.dispose(); }
 });
 
-test("/autonomous resume skips the grill and offers the remembered scope with a fresh expiry", async () => {
+test("/autonomous resume skips the grill and offers the remembered scope", async () => {
 	const picker = await loadPicker("tui");
 	try {
 		const command = picker.commands.get("autonomous");
@@ -1122,6 +1122,19 @@ test("/autonomous resume skips the grill and offers the remembered scope with a 
 		await waitForComponent(() => picker.selections.length > count ? true : undefined);
 		picker.resolveSelection("Approve and start");
 		assert.equal((await pending).details.isActive, true);
+		await command.handler("off", picker.ctx);
+		await command.handler("on", picker.ctx);
+		await command.handler("resume", picker.ctx);
+		assert.match(picker.sentMessages.at(-1).message.content, /Skip the grill interview/);
+		const resumed = picker.tools.get("autonomous_mode").execute("resume-2", { action: "on", scope: autonomousScope() }, undefined, undefined, picker.ctx);
+		await waitForComponent(() => picker.selections.length > count + 1 ? true : undefined);
+		picker.resolveSelection("Approve and start");
+		assert.equal((await resumed).details.isActive, true);
+		await command.handler("off", picker.ctx);
+		picker.lifecycleHandlers.get("session_before_switch")?.({}, picker.ctx);
+		picker.lifecycleHandlers.get("session_start")?.({}, picker.ctx);
+		await command.handler("resume", picker.ctx);
+		assert.match(picker.sentMessages.at(-1).message.content, /No earlier approved scope is remembered/);
 	} finally { await picker.dispose(); }
 });
 
